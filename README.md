@@ -25,6 +25,11 @@ appears at the top under **Your usual**, pre-filled with the amount you used
 last time, so re-logging a regular meal is one tap. Long-press one of those
 rows if you want the full picker instead.
 
+To back out without logging anything: **Cancel** at the top of the sheet, a
+swipe down on the sheet's handle, or a tap on the dimmed strip above it. The
+sheet tracks the visible viewport, so Cancel stays reachable with the keyboard
+open.
+
 **Foods** — every food in the app, searchable. Add your own, or tap any
 existing food to correct its numbers. You can enter nutrition either per 100 g
 or per serving; if you use per-serving, that serving is saved as a one-tap

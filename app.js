@@ -469,7 +469,11 @@ var Sheet = {
   reset: function () { this.stack = []; },
   close: function () {
     this.stack = [];
-    $('#sheet').hidden = true;
+    var s = $('#sheet');
+    s.hidden = true;
+    s.style.bottom = '';
+    s.style.maxHeight = '';
+    s.style.transform = '';
     $('#scrim').hidden = true;
     document.activeElement && document.activeElement.blur();
   },
@@ -483,9 +487,82 @@ var Sheet = {
     s.render(body);
     $('#sheet').hidden = false;
     $('#scrim').hidden = false;
+    placeSheet();
   },
   refresh: function () { if (this.stack.length) this._show(); }
 };
+
+/* ---------- keeping the sheet reachable on iOS ----------
+   A position:fixed element is anchored to the *layout* viewport. When iOS
+   opens the keyboard it shrinks the *visual* viewport and scrolls the page,
+   which pushes the sheet's header - and its Cancel button - above the visible
+   area with no way to reach it. So we pin the sheet to the bottom of what is
+   actually on screen, and cap its height to what is actually on screen. */
+
+var _safeTop = null;
+function safeTopPx() {
+  if (_safeTop !== null) return _safeTop;
+  var probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);' +
+    'visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  _safeTop = probe.getBoundingClientRect().height || 0;
+  document.body.removeChild(probe);
+  return _safeTop;
+}
+
+function placeSheet() {
+  var sheet = $('#sheet');
+  if (sheet.hidden) return;
+  var vv = window.visualViewport;
+  if (!vv) return;                       // the CSS max-height rule covers us
+
+  // Whatever sits between the layout-viewport bottom and the visible bottom:
+  // the keyboard, plus any scroll iOS applied to reveal the focused field.
+  var gap = document.documentElement.clientHeight - vv.height - vv.offsetTop;
+  sheet.style.bottom = Math.max(0, Math.round(gap)) + 'px';
+
+  // Headroom above the sheet: enough to clear the notch and to leave a strip
+  // of scrim you can tap to dismiss. Once the page has been scrolled up for
+  // the keyboard, the visible area already starts below the notch.
+  var notch = vv.offsetTop > 0 ? 0 : safeTopPx();
+  var headroom = Math.max(notch + 8, vv.height * 0.06);
+  sheet.style.maxHeight = Math.max(200, Math.round(vv.height - headroom)) + 'px';
+}
+
+/* Drag the grip or the header downward to dismiss - a reliable way out even
+   if the Cancel button is ever awkward to reach. */
+function enableSheetDrag() {
+  var sheet = $('#sheet');
+  var startY = null, dy = 0;
+
+  function down(e) {
+    startY = e.touches[0].clientY;
+    dy = 0;
+    sheet.style.transition = 'none';
+  }
+  function move(e) {
+    if (startY === null) return;
+    dy = e.touches[0].clientY - startY;
+    if (dy > 0) sheet.style.transform = 'translateY(' + dy + 'px)';
+  }
+  function up() {
+    if (startY === null) return;
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    var far = dy;
+    startY = null; dy = 0;
+    if (far > 80) Sheet.close();
+  }
+
+  [$('#sheetGrip'), $('.sheet-head')].forEach(function (h) {
+    h.addEventListener('touchstart', down, { passive: true });
+    h.addEventListener('touchmove', move, { passive: true });
+    h.addEventListener('touchend', up);
+    h.addEventListener('touchcancel', up);
+  });
+}
 
 /* ============================================================
    Flow: search for a food to add
@@ -1117,6 +1194,23 @@ function wire() {
   $('#sheetClose').onclick = function () { Sheet.close(); };
   $('#sheetBack').onclick = function () { Sheet.pop(); };
   $('#scrim').onclick = function () { Sheet.close(); };
+  enableSheetDrag();
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', placeSheet);
+    window.visualViewport.addEventListener('scroll', placeSheet);
+  }
+  window.addEventListener('orientationchange', function () {
+    _safeTop = null;                       // insets swap between orientations
+    setTimeout(placeSheet, 250);
+  });
+
+  // Scrolling the results dismisses the keyboard, the way native iOS lists do.
+  $('#sheetBody').addEventListener('scroll', function () {
+    if (this.scrollTop < 6) return;
+    var a = document.activeElement;
+    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.blur();
+  }, { passive: true });
 
   bindGoals();
   $('#exportBtn').onclick = exportData;

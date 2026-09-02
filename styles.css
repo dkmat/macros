@@ -243,20 +243,28 @@ input,select,textarea{font-size:16px}
   position:fixed;left:0;right:0;bottom:0;z-index:21;
   background:var(--bg);border-radius:20px 20px 0 0;
   border-top:1px solid var(--line);
-  max-height:92vh;display:flex;flex-direction:column;
+  display:flex;flex-direction:column;
   animation:slideup .26s cubic-bezier(.32,.72,0,1);
   padding-bottom:var(--safe-b);
+  /* Keep the header clear of the notch. app.js overrides both of these with
+     exact visualViewport numbers when the keyboard is up. */
+  max-height:calc(92vh - var(--safe-t));
+  max-height:calc(92dvh - var(--safe-t));
 }
 .sheet[hidden]{display:none}
 @keyframes slideup{from{transform:translateY(100%)}}
 
-.sheet-grip{width:36px;height:4px;border-radius:99px;background:var(--line);margin:8px auto 0}
-.sheet-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+/* Generous invisible grab area around the small visible grip. */
+.sheet-grip{padding:9px 0 5px;display:flex;justify-content:center;touch-action:none;cursor:grab}
+.sheet-grip i{display:block;width:40px;height:5px;border-radius:99px;background:var(--line)}
+
+.sheet-head{display:flex;align-items:center;gap:8px;padding:2px 10px;border-bottom:1px solid var(--line)}
 .sheet-head h2{flex:1;margin:0;font-size:16px;font-weight:620;text-align:center;letter-spacing:-.01em}
-.sheet-head .ghost{min-width:62px}
-.sheet-head .ghost:first-child{text-align:left}
-.sheet-head .ghost:last-child{text-align:right}
-.sheet-head .ghost[hidden]{visibility:hidden;display:block}
+/* 44px is Apple's minimum comfortable tap target. */
+.sheet-head .ghost{min-width:66px;min-height:44px;display:flex;align-items:center}
+.sheet-head .ghost:first-child{justify-content:flex-start}
+.sheet-head .ghost:last-child{justify-content:flex-end}
+.sheet-head .ghost[hidden]{visibility:hidden;display:flex}
 .sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px;flex:1;min-height:0}
 
 /* portion picker */
