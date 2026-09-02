@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Macros</title>
+<meta name="description" content="Private, offline calorie and protein tracker.">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="./manifest.webmanifest">
+
+<!-- iOS standalone / home-screen support -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Macros">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="icon" href="./icons/icon-192.png">
+
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ===================== TODAY ===================== -->
+  <section class="view" id="view-today">
+    <header class="topbar">
+      <button class="navbtn" id="prevDay" aria-label="Previous day">&#8249;</button>
+      <button class="datebtn" id="dateLabel">
+        <span id="dateMain">Today</span>
+        <span id="dateSub" class="datesub"></span>
+      </button>
+      <button class="navbtn" id="nextDay" aria-label="Next day">&#8250;</button>
+      <input type="date" id="datePicker" class="hidden-date" aria-label="Pick a date">
+    </header>
+
+    <div class="scroll">
+      <div class="summary">
+        <div class="rings">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" class="ring">
+              <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="ring-fg kcal" id="ringKcal" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="ring-text">
+              <b id="kcalVal">0</b>
+              <small id="kcalGoal">/ 2200</small>
+              <em>kcal</em>
+            </div>
+          </div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" class="ring">
+              <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="ring-fg prot" id="ringProt" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="ring-text">
+              <b id="protVal">0</b>
+              <small id="protGoal">/ 150</small>
+              <em>protein</em>
+            </div>
+          </div>
+        </div>
+
+        <div class="minibars">
+          <div class="minibar">
+            <div class="mb-head"><span>Carbs</span><span id="carbTxt">0 g</span></div>
+            <div class="mb-track"><i id="carbBar" class="carb"></i></div>
+          </div>
+          <div class="minibar">
+            <div class="mb-head"><span>Fat</span><span id="fatTxt">0 g</span></div>
+            <div class="mb-track"><i id="fatBar" class="fat"></i></div>
+          </div>
+        </div>
+
+        <p class="remaining" id="remaining"></p>
+      </div>
+
+      <div id="meals"></div>
+      <div class="pad"></div>
+    </div>
+  </section>
+
+  <!-- ===================== HISTORY ===================== -->
+  <section class="view" id="view-history" hidden>
+    <header class="topbar"><h1>History</h1></header>
+    <div class="scroll">
+      <div class="statrow" id="histStats"></div>
+      <div id="histList"></div>
+      <div class="pad"></div>
+    </div>
+  </section>
+
+  <!-- ===================== FOODS ===================== -->
+  <section class="view" id="view-foods" hidden>
+    <header class="topbar">
+      <h1>Foods</h1>
+      <button class="ghost" id="newFoodBtn">+ New</button>
+    </header>
+    <div class="scroll">
+      <div class="searchwrap">
+        <input type="search" id="foodSearch" placeholder="Search foods" autocomplete="off" autocorrect="off" spellcheck="false">
+      </div>
+      <div id="foodList"></div>
+      <div class="pad"></div>
+    </div>
+  </section>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <section class="view" id="view-settings" hidden>
+    <header class="topbar"><h1>Settings</h1></header>
+    <div class="scroll">
+      <div class="card">
+        <h2>Daily goals</h2>
+        <label class="field"><span>Calories</span><input type="number" id="goalKcal" inputmode="numeric" min="0" step="10"></label>
+        <label class="field"><span>Protein (g)</span><input type="number" id="goalProt" inputmode="numeric" min="0" step="5"></label>
+        <label class="field"><span>Carbs (g)</span><input type="number" id="goalCarb" inputmode="numeric" min="0" step="5"></label>
+        <label class="field"><span>Fat (g)</span><input type="number" id="goalFat" inputmode="numeric" min="0" step="5"></label>
+        <p class="hint">Carbs and fat are shown for reference only - the rings track calories and protein.</p>
+      </div>
+
+      <div class="card">
+        <h2>Backup</h2>
+        <p class="hint">Your log lives only on this device. Export a backup now and then, and keep the file somewhere safe (Files, iCloud Drive, email to yourself).</p>
+        <button class="btn" id="exportBtn">Export backup (.json)</button>
+        <button class="btn" id="importBtn">Import backup</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <p class="hint" id="storageInfo"></p>
+      </div>
+
+      <div class="card danger">
+        <h2>Danger zone</h2>
+        <button class="btn warn" id="resetBtn">Erase all data</button>
+      </div>
+
+      <div class="card">
+        <h2>About</h2>
+        <p class="hint">Macros - a private, offline food log. Nothing is uploaded anywhere. Nutrition values are approximate reference figures; edit any food to match your own.</p>
+        <p class="hint" id="verInfo"></p>
+      </div>
+      <div class="pad"></div>
+    </div>
+  </section>
+
+  <!-- ===================== TAB BAR ===================== -->
+  <nav class="tabbar">
+    <button class="tab active" data-view="today"><span class="ti">&#9679;</span>Today</button>
+    <button class="tab" data-view="history"><span class="ti">&#9776;</span>History</button>
+    <button class="tab" data-view="foods"><span class="ti">&#9733;</span>Foods</button>
+    <button class="tab" data-view="settings"><span class="ti">&#9881;</span>Settings</button>
+  </nav>
+
+</div>
+
+<!-- ===================== MODAL SHEET ===================== -->
+<div id="scrim" class="scrim" hidden></div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true">
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <button class="ghost" id="sheetBack" hidden>&#8249; Back</button>
+    <h2 id="sheetTitle">Add food</h2>
+    <button class="ghost" id="sheetClose">Done</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="./foods.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
