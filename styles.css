@@ -33,7 +33,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* 16px minimum stops iOS from zooming when a field is focused */
 input,select,textarea{font-size:16px}
 
-#app{height:100%;display:flex;flex-direction:column}
+/* Fixed to the screen edges rather than height:100%, which iOS home-screen
+   apps can resolve shorter than the display, floating the tab bar. */
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+@media (display-mode: standalone){
+  #app{bottom:auto;height:100lvh}
+}
 
 .view{flex:1;min-height:0;display:flex;flex-direction:column}
 .view[hidden]{display:none}
@@ -175,6 +180,7 @@ input,select,textarea{font-size:16px}
 .frow{
   display:flex;align-items:center;gap:10px;width:100%;text-align:left;
   background:var(--bg2);border:0;border-radius:13px;padding:11px 13px;margin-bottom:7px;
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
 }
 .frow:active{background:var(--bg3)}
 .frow-main{flex:1;min-width:0}
@@ -192,7 +198,8 @@ input,select,textarea{font-size:16px}
   background:rgba(14,17,22,.92);
   backdrop-filter:saturate(160%) blur(14px);
   -webkit-backdrop-filter:saturate(160%) blur(14px);
-  padding-bottom:var(--safe-b);
+  /* Sit labels just above the home indicator, as native tab bars do. */
+  padding-bottom:max(4px, calc(var(--safe-b) - 14px));
 }
 .tab{
   flex:1;border:0;background:transparent;color:var(--dimmer);

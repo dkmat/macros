@@ -3,7 +3,7 @@
 
 'use strict';
 
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.1.0';
 var MEALS = [
   { id: 'breakfast', label: 'Breakfast' },
   { id: 'lunch',     label: 'Lunch' },
@@ -143,7 +143,6 @@ function fullDate(s) {
 function r0(n) { return Math.round(n || 0); }
 function r1(n) { n = n || 0; return Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n); }
 function clamp01(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
-function esc(s) { return String(s == null ? '' : s); }
 
 function toast(msg) {
   var t = $('#toast');
@@ -343,7 +342,10 @@ function renderHistory() {
   });
 
   var dates = Object.keys(byDate).sort().reverse();
-  var last7 = dates.slice(0, 7);
+  // Logged days within the last 7 calendar days, so gaps and future-dated
+  // entries don't stretch the window.
+  var today = ymd(new Date()), weekStart = addDays(today, -6);
+  var last7 = dates.filter(function (d) { return d >= weekStart && d <= today; });
   var avgK = last7.length ? last7.reduce(function (a, d) { return a + byDate[d].kcal; }, 0) / last7.length : 0;
   var avgP = last7.length ? last7.reduce(function (a, d) { return a + byDate[d].p; }, 0) / last7.length : 0;
 
@@ -656,12 +658,18 @@ function quickRow(f, mealId) {
   b.appendChild(plus);
 
   b.onclick = function () { addEntry(f, amount, unit, mealId); };
-  // Long-press opens the full picker instead of quick-adding.
-  var t = null;
+  // Long-press opens the full picker instead of quick-adding. On release the
+  // synthesized click must be cancelled, or it would also quick-add (or land
+  // on whatever control in the picker is now under the finger).
+  var t = null, longFired = false;
   b.addEventListener('touchstart', function () {
-    t = setTimeout(function () { t = null; openPortion(f, mealId); }, 500);
+    longFired = false;
+    t = setTimeout(function () { t = null; longFired = true; openPortion(f, mealId); }, 500);
   }, { passive: true });
-  b.addEventListener('touchend', function () { if (t) clearTimeout(t); });
+  b.addEventListener('touchend', function (e) {
+    if (t) { clearTimeout(t); t = null; }
+    if (longFired) e.preventDefault();
+  });
   b.addEventListener('touchmove', function () { if (t) { clearTimeout(t); t = null; } }, { passive: true });
   return b;
 }
@@ -688,6 +696,12 @@ function openPortion(food, mealId, existingEntry) {
   Sheet.push({
     title: existingEntry ? 'Edit entry' : 'How much?',
     render: function (body) {
+      // Re-read on every render: coming Back from "Edit nutrition" must show
+      // and log the corrected numbers, not the ones captured on open.
+      food = getFood(food.id) || food;
+      units = unitOptions(food);
+      if (!units.some(function (u) { return u.v === unit; })) { unit = units[0].v; amount = 100; }
+
       var head = el('div', 'pick-head');
       head.appendChild(el('h3', null, food.name));
       head.appendChild(el('p', null,
@@ -749,6 +763,8 @@ function openPortion(food, mealId, existingEntry) {
       }
 
       function update() {
+        amount = amtIn.value;
+        unit = unitSel.value;
         var a = parseFloat(amtIn.value);
         if (!isFinite(a) || a < 0) a = 0;
         var m = macrosFor(food, a, unitSel.value);
@@ -900,24 +916,30 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         [{ v: 'per100', label: 'per 100 ' + unitName }, { v: 'perServing', label: 'per serving' }],
         mode, function (v) { mode = v; Sheet.refresh(); }));
 
-      var scale = 1;
-      if (mode === 'perServing') {
-        // Committing on blur (not on every keystroke) lets the macro fields
-        // below re-render against the new serving size.
-        body.appendChild(numFieldCommit('Serving size (' + unitName + ')', servingGrams, function (v) {
-          servingGrams = v > 0 ? v : 1;
-          Sheet.refresh();
-        }));
-        scale = servingGrams / 100;
+      // Nutrition is always stored per 100 g/ml; `scale` converts what the
+      // user typed into that canonical form. The typed numbers are the source
+      // of truth, so a serving-size change re-derives draft from them in place.
+      var scale = mode === 'perServing' ? servingGrams / 100 : 1;
+      var macroInputs = [];
+      function readMacros() {
+        macroInputs.forEach(function (m) { draft[m.key] = (parseFloat(m.input.value) || 0) / scale; });
       }
 
-      // Nutrition is always stored per 100 g/ml; `scale` converts what the
-      // user typed into that canonical form.
+      if (mode === 'perServing') {
+        body.appendChild(numField('Serving size (' + unitName + ')', servingGrams, function (v) {
+          if (!(v > 0)) return;
+          servingGrams = v;
+          scale = v / 100;
+          readMacros();
+        }));
+      }
+
       var suffix = mode === 'per100' ? ' per 100 ' + unitName : ' per serving';
-      body.appendChild(numField('Calories' + suffix, round2(draft.kcal * scale), function (v) { draft.kcal = v / scale; }));
-      body.appendChild(numField('Protein g' + suffix, round2(draft.p * scale), function (v) { draft.p = v / scale; }));
-      body.appendChild(numField('Carbs g' + suffix, round2(draft.c * scale), function (v) { draft.c = v / scale; }));
-      body.appendChild(numField('Fat g' + suffix, round2(draft.f * scale), function (v) { draft.f = v / scale; }));
+      [['kcal', 'Calories'], ['p', 'Protein g'], ['c', 'Carbs g'], ['f', 'Fat g']].forEach(function (m) {
+        var field = numField(m[1] + suffix, round2(draft[m[0]] * scale), readMacros);
+        macroInputs.push({ key: m[0], input: field.querySelector('input') });
+        body.appendChild(field);
+      });
 
       body.appendChild(el('div', 'cat-head', 'Handy portions'));
       body.appendChild(el('p', 'hint', 'Optional shortcuts, e.g. "1 scoop" = 30 ' + unitName + '. These show up in the amount picker.'));
@@ -929,7 +951,7 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         lab.value = p[0];
         lab.placeholder = 'e.g. 1 scoop';
         lab.style.textAlign = 'left';
-        lab.style.fontSize = '15px';
+        lab.style.fontSize = '16px';    // below 16px iOS zooms in on focus
         lab.style.fontWeight = '400';
         lab.oninput = function () { p[0] = lab.value; };
 
@@ -939,7 +961,7 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         gr.step = 'any';
         gr.value = String(p[1]);
         gr.placeholder = unitName;
-        gr.style.fontSize = '15px';
+        gr.style.fontSize = '16px';
         gr.style.fontWeight = '400';
         gr.oninput = function () { p[1] = parseFloat(gr.value) || 0; };
 
@@ -1035,21 +1057,6 @@ function numField(label, val, onChange) {
   i.min = '0';
   i.value = String(val);
   i.oninput = function () { onChange(parseFloat(i.value) || 0); };
-  f.appendChild(i);
-  return f;
-}
-
-/* Like numField, but only reports the value once the field loses focus. */
-function numFieldCommit(label, val, onCommit) {
-  var f = el('label', 'field');
-  f.appendChild(el('span', null, label));
-  var i = el('input');
-  i.type = 'number';
-  i.inputMode = 'decimal';
-  i.step = 'any';
-  i.min = '0';
-  i.value = String(val);
-  i.onchange = function () { onCommit(parseFloat(i.value) || 0); };
   f.appendChild(i);
   return f;
 }
@@ -1205,12 +1212,26 @@ function wire() {
     setTimeout(placeSheet, 250);
   });
 
-  // Scrolling the results dismisses the keyboard, the way native iOS lists do.
-  $('#sheetBody').addEventListener('scroll', function () {
-    if (this.scrollTop < 6) return;
+  // Dragging the results dismisses the keyboard, the way native iOS lists do.
+  // Only user drags count: iOS also scrolls the sheet on its own to reveal a
+  // focused field, and blurring then would close the keyboard mid-typing.
+  var sb = $('#sheetBody'), dragging = false;
+  sb.addEventListener('touchstart', function () { dragging = true; }, { passive: true });
+  sb.addEventListener('touchend', function () { dragging = false; });
+  sb.addEventListener('touchcancel', function () { dragging = false; });
+  sb.addEventListener('scroll', function () {
+    if (!dragging) return;
     var a = document.activeElement;
     if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.blur();
   }, { passive: true });
+
+  // iOS standalone can leave the page shifted up after the keyboard closes.
+  document.addEventListener('focusout', function () {
+    setTimeout(function () {
+      var a = document.activeElement;
+      if (!a || !/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) window.scrollTo(0, 0);
+    }, 60);
+  });
 
   bindGoals();
   $('#exportBtn').onclick = exportData;
@@ -1229,12 +1250,15 @@ function wire() {
     toast('All data erased');
   };
 
-  // Jump back to today when the app is re-opened on a new day.
+  // Roll over to the new day when the app is re-opened after midnight, but
+  // leave it alone if you were deliberately looking at some other date.
+  var lastSeenDay = ymd(new Date());
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) {
-      var t = ymd(new Date());
-      if (t !== currentDate && currentView === 'today') { currentDate = t; renderToday(); }
-    }
+    if (document.hidden) return;
+    var t = ymd(new Date());
+    if (t === lastSeenDay) return;
+    if (currentDate === lastSeenDay) { currentDate = t; if (currentView === 'today') renderToday(); }
+    lastSeenDay = t;
   });
 }
 

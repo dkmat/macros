@@ -1,7 +1,7 @@
 /* Service worker: cache-first for the app shell so it opens instantly and
    works with no connection at all. Bump CACHE when you change any file. */
 
-var CACHE = 'macros-v2';
+var CACHE = 'macros-v3';
 var ASSETS = [
   './',
   './index.html',
