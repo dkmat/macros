@@ -33,12 +33,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* 16px minimum stops iOS from zooming when a field is focused */
 input,select,textarea{font-size:16px}
 
-/* Fixed to the screen edges rather than height:100%, which iOS home-screen
-   apps can resolve shorter than the display, floating the tab bar. */
-#app{position:fixed;inset:0;display:flex;flex-direction:column}
-@media (display-mode: standalone){
-  #app{bottom:auto;height:100lvh}
-}
+#app{height:100%;display:flex;flex-direction:column}
 
 .view{flex:1;min-height:0;display:flex;flex-direction:column}
 .view[hidden]{display:none}
@@ -195,7 +190,7 @@ input,select,textarea{font-size:16px}
 /* ---------- tab bar ---------- */
 .tabbar{
   display:flex;flex:none;border-top:1px solid var(--line);
-  background:rgba(14,17,22,.92);
+  background:rgba(22,27,34,.96);
   backdrop-filter:saturate(160%) blur(14px);
   -webkit-backdrop-filter:saturate(160%) blur(14px);
   /* Sit labels just above the home indicator, as native tab bars do. */
