@@ -1225,6 +1225,20 @@ function wire() {
     if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.blur();
   }, { passive: true });
 
+  // A zero in a number field is a placeholder: clear it on focus so typing
+  // doesn't produce "015", and put it back if the field is left empty.
+  document.addEventListener('focusin', function (e) {
+    var i = e.target;
+    if (i.type === 'number' && i.value !== '' && parseFloat(i.value) === 0) i.value = '';
+  });
+  document.addEventListener('focusout', function (e) {
+    var i = e.target;
+    if (i.type === 'number' && i.value === '') {
+      i.value = '0';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+
   // iOS standalone can leave the page shifted up after the keyboard closes.
   document.addEventListener('focusout', function () {
     setTimeout(function () {
