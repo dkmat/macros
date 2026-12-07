@@ -179,22 +179,45 @@ function foodIndex() {
 function invalidateFoods() { _foodIndex = null; }
 function getFood(id) { return foodIndex()[id] || null; }
 
-/* Grams (or ml) represented by an amount + unit for a given food. */
+/* A food is measured by weight (basis 'g'), volume ('ml') or count ('unit').
+   Nutrition is stored per 100 g/ml, or per 1 serving for counted foods. */
+function perQty(food) { return food.basis === 'unit' ? 1 : 100; }
+function baseUnit(food) { return food.basis === 'unit' ? 'serving' : food.basis === 'ml' ? 'ml' : 'g'; }
+function isBaseUnit(unit) { return unit === 'g' || unit === 'ml' || unit === 'serving'; }
+function perLabel(food) { return food.basis === 'unit' ? 'serving' : '100 ' + baseUnit(food); }
+
+function amountText(amount, unit) {
+  if (unit === 'g' || unit === 'ml') return r1(amount) + ' ' + unit;
+  if (unit === 'serving') return r1(amount) + (+amount === 1 ? ' serving' : ' servings');
+  return r1(amount) + ' × ' + unit;
+}
+
+function defaultAmount(food) {
+  if (food.basis === 'unit') return { amount: 1, unit: 'serving' };
+  if (food.portions && food.portions.length) return { amount: 1, unit: food.portions[0][0] };
+  return { amount: 100, unit: baseUnit(food) };
+}
+
+/* Grams, ml or servings represented by an amount + unit for a given food. */
 function toBase(food, amount, unit) {
-  if (unit === 'g' || unit === 'ml') return amount;
+  if (isBaseUnit(unit)) return amount;
   var p = (food.portions || []).filter(function (x) { return x[0] === unit; })[0];
   return p ? amount * p[1] : amount;
 }
 
 function macrosFor(food, amount, unit) {
   var base = toBase(food, amount, unit);
-  var k = base / 100;
+  var k = base / perQty(food);
   return { base: base, kcal: food.kcal * k, p: food.p * k, c: food.c * k, f: food.f * k };
 }
 
 function unitOptions(food) {
-  var opts = [{ v: food.basis === 'ml' ? 'ml' : 'g', label: food.basis === 'ml' ? 'ml' : 'grams' }];
-  (food.portions || []).forEach(function (p) { opts.push({ v: p[0], label: p[0] + ' (' + p[1] + (food.basis === 'ml' ? ' ml' : ' g') + ')' }); });
+  var b = baseUnit(food);
+  var name = b === 'serving' ? 'servings' : b === 'ml' ? 'ml' : 'grams';
+  var opts = [{ v: b, label: name }];
+  (food.portions || []).forEach(function (p) {
+    opts.push({ v: p[0], label: p[0] + ' (' + p[1] + ' ' + (b === 'serving' ? 'servings' : b) + ')' });
+  });
   return opts;
 }
 
@@ -300,9 +323,7 @@ function entryRow(e) {
   var b = el('button', 'entry');
   var main = el('div', 'entry-main');
   main.appendChild(el('div', 'entry-name', e.name));
-  var unitTxt = (e.unit === 'g' || e.unit === 'ml') ? r1(e.amount) + ' ' + e.unit
-                                                    : r1(e.amount) + ' × ' + e.unit;
-  main.appendChild(el('div', 'entry-sub', unitTxt));
+  main.appendChild(el('div', 'entry-sub', amountText(e.amount, e.unit)));
   b.appendChild(main);
 
   var num = el('div', 'entry-num');
@@ -440,9 +461,8 @@ function foodRow(f, onClick) {
   var b = el('button', 'frow');
   var main = el('div', 'frow-main');
   main.appendChild(el('div', 'frow-name', f.name));
-  var per = f.basis === 'ml' ? '100 ml' : '100 g';
   main.appendChild(el('div', 'frow-sub',
-    r0(f.kcal) + ' kcal · ' + r1(f.p) + ' g P · ' + r1(f.c) + ' g C · ' + r1(f.f) + ' g F  per ' + per));
+    r0(f.kcal) + ' kcal · ' + r1(f.p) + ' g P · ' + r1(f.c) + ' g C · ' + r1(f.f) + ' g F  per ' + perLabel(f)));
   b.appendChild(main);
   if (!f.seed) b.appendChild(el('span', 'frow-tag', 'mine'));
   b.onclick = onClick;
@@ -645,13 +665,17 @@ function openSearch(mealId) {
 function quickRow(f, mealId) {
   var u = state.usage[f.id];
   var amount = u.amount, unit = u.unit;
+  // The food may have changed how it is measured since it was last logged.
+  if (!unitOptions(f).some(function (o) { return o.v === unit; })) {
+    var d = defaultAmount(f);
+    amount = d.amount; unit = d.unit;
+  }
   var m = macrosFor(f, amount, unit);
 
   var b = el('button', 'frow');
   var main = el('div', 'frow-main');
   main.appendChild(el('div', 'frow-name', f.name));
-  var unitTxt = (unit === 'g' || unit === 'ml') ? r1(amount) + ' ' + unit : r1(amount) + ' × ' + unit;
-  main.appendChild(el('div', 'frow-sub', unitTxt + '  ·  ' + r0(m.kcal) + ' kcal · ' + r1(m.p) + ' g P'));
+  main.appendChild(el('div', 'frow-sub', amountText(amount, unit) + '  ·  ' + r0(m.kcal) + ' kcal · ' + r1(m.p) + ' g P'));
   b.appendChild(main);
 
   var plus = el('span', 'frow-tag', '+ add');
@@ -686,10 +710,9 @@ function openPortion(food, mealId, existingEntry) {
     amount = existingEntry.amount; unit = existingEntry.unit;
   } else if (prior && units.some(function (u) { return u.v === prior.unit; })) {
     amount = prior.amount; unit = prior.unit;
-  } else if (food.portions && food.portions.length) {
-    amount = 1; unit = food.portions[0][0];
   } else {
-    amount = 100; unit = food.basis === 'ml' ? 'ml' : 'g';
+    var d = defaultAmount(food);
+    amount = d.amount; unit = d.unit;
   }
   var meal = existingEntry ? existingEntry.meal : mealId;
 
@@ -700,12 +723,15 @@ function openPortion(food, mealId, existingEntry) {
       // and log the corrected numbers, not the ones captured on open.
       food = getFood(food.id) || food;
       units = unitOptions(food);
-      if (!units.some(function (u) { return u.v === unit; })) { unit = units[0].v; amount = 100; }
+      if (!units.some(function (u) { return u.v === unit; })) {
+        var d = defaultAmount(food);
+        amount = d.amount; unit = d.unit;
+      }
 
       var head = el('div', 'pick-head');
       head.appendChild(el('h3', null, food.name));
       head.appendChild(el('p', null,
-        r0(food.kcal) + ' kcal · ' + r1(food.p) + ' g protein per 100 ' + (food.basis === 'ml' ? 'ml' : 'g')));
+        r0(food.kcal) + ' kcal · ' + r1(food.p) + ' g protein per ' + perLabel(food)));
       body.appendChild(head);
 
       var row = el('div', 'amountrow');
@@ -756,7 +782,7 @@ function openPortion(food, mealId, existingEntry) {
         var u = unitSel.value;
         var presets = (u === 'g' || u === 'ml') ? [25, 50, 100, 150, 200, 250] : [0.5, 1, 1.5, 2, 3];
         presets.forEach(function (v) {
-          var q = el('button', 'qa', (u === 'g' || u === 'ml') ? v + ' ' + u : v + ' × ' + u);
+          var q = el('button', 'qa', amountText(v, u));
           q.onclick = function () { amtIn.value = String(v); update(); };
           quick.appendChild(q);
         });
@@ -866,10 +892,12 @@ function openEntryEditor(entry) {
     // The food was deleted from the catalogue - rebuild a stand-in from the
     // entry itself so the numbers logged that day stay editable.
     var base = toBase({ portions: [] }, entry.amount, entry.unit) || 1;
+    var basis = entry.unit === 'serving' ? 'unit' : entry.unit === 'ml' ? 'ml' : 'g';
+    var per = basis === 'unit' ? 1 : 100;
     food = {
-      id: entry.foodId, name: entry.name, cat: 'Other', basis: 'g',
-      kcal: entry.kcal / base * 100, p: entry.p / base * 100,
-      c: entry.c / base * 100, f: entry.f / base * 100,
+      id: entry.foodId, name: entry.name, cat: 'Other', basis: basis,
+      kcal: entry.kcal / base * per, p: entry.p / base * per,
+      c: entry.c / base * per, f: entry.f / base * per,
       portions: [], seed: false
     };
   }
@@ -886,7 +914,7 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
     id: 'user:' + uid(),
     name: prefillName || '',
     cat: 'Other',
-    basis: 'g',
+    basis: 'unit',
     kcal: 0, p: 0, c: 0, f: 0,
     portions: [],
     seed: false
@@ -907,25 +935,47 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         draft.cat, function (v) { draft.cat = v; }));
 
       body.appendChild(selectField('Measured in',
-        [{ v: 'g', label: 'grams' }, { v: 'ml', label: 'millilitres' }],
-        draft.basis, function (v) { draft.basis = v; Sheet.refresh(); }));
+        [{ v: 'unit', label: 'quantity' }, { v: 'g', label: 'grams' }, { v: 'ml', label: 'millilitres' }],
+        draft.basis, function (v) {
+          if (v === 'unit' && draft.basis !== 'unit') {
+            // Keep the numbers meaningful: the first portion (e.g. "1 bar",
+            // or the auto-added "1 serving") becomes the serving.
+            var p0 = draft.portions[0];
+            if (p0) {
+              var k = p0[1] / 100;
+              draft.kcal *= k; draft.p *= k; draft.c *= k; draft.f *= k;
+            }
+            draft.portions = [];   // gram-sized portions mean nothing in servings
+          } else if (v !== 'unit' && draft.basis === 'unit') {
+            draft.portions = [];
+          }
+          draft.basis = v;
+          Sheet.refresh();
+        }));
 
-      var unitName = draft.basis === 'ml' ? 'ml' : 'g';
+      var byCount = draft.basis === 'unit';
+      var unitName = byCount ? 'servings' : draft.basis === 'ml' ? 'ml' : 'g';
 
-      body.appendChild(selectField('Values entered',
-        [{ v: 'per100', label: 'per 100 ' + unitName }, { v: 'perServing', label: 'per serving' }],
-        mode, function (v) { mode = v; Sheet.refresh(); }));
+      if (byCount) {
+        body.appendChild(el('p', 'hint', 'Enter the nutrition for one serving - 1 bar, 1 piece, 1 scoop - and log it by count.'));
+      } else {
+        body.appendChild(selectField('Values entered',
+          [{ v: 'per100', label: 'per 100 ' + unitName }, { v: 'perServing', label: 'per serving' }],
+          mode, function (v) { mode = v; Sheet.refresh(); }));
+      }
+      var perServing = !byCount && mode === 'perServing';
 
-      // Nutrition is always stored per 100 g/ml; `scale` converts what the
-      // user typed into that canonical form. The typed numbers are the source
-      // of truth, so a serving-size change re-derives draft from them in place.
-      var scale = mode === 'perServing' ? servingGrams / 100 : 1;
+      // Nutrition is stored per 100 g/ml (or per serving for counted foods);
+      // `scale` converts what the user typed into that canonical form. The
+      // typed numbers are the source of truth, so a serving-size change
+      // re-derives draft from them in place.
+      var scale = perServing ? servingGrams / 100 : 1;
       var macroInputs = [];
       function readMacros() {
         macroInputs.forEach(function (m) { draft[m.key] = (parseFloat(m.input.value) || 0) / scale; });
       }
 
-      if (mode === 'perServing') {
+      if (perServing) {
         body.appendChild(numField('Serving size (' + unitName + ')', servingGrams, function (v) {
           if (!(v > 0)) return;
           servingGrams = v;
@@ -934,7 +984,7 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         }));
       }
 
-      var suffix = mode === 'per100' ? ' per 100 ' + unitName : ' per serving';
+      var suffix = byCount || perServing ? ' per serving' : ' per 100 ' + unitName;
       [['kcal', 'Calories'], ['p', 'Protein g'], ['c', 'Carbs g'], ['f', 'Fat g']].forEach(function (m) {
         var field = numField(m[1] + suffix, round2(draft[m[0]] * scale), readMacros);
         macroInputs.push({ key: m[0], input: field.querySelector('input') });
@@ -942,7 +992,9 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
       });
 
       body.appendChild(el('div', 'cat-head', 'Handy portions'));
-      body.appendChild(el('p', 'hint', 'Optional shortcuts, e.g. "1 scoop" = 30 ' + unitName + '. These show up in the amount picker.'));
+      body.appendChild(el('p', 'hint', byCount
+        ? 'Optional shortcuts, e.g. "1 pack" = 4 servings. These show up in the amount picker.'
+        : 'Optional shortcuts, e.g. "1 scoop" = 30 ' + unitName + '. These show up in the amount picker.'));
 
       draft.portions.forEach(function (p, i) {
         var wrap = el('div', 'amountrow');
@@ -976,7 +1028,10 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
       });
 
       var addP = el('button', 'btn', '+ Add a portion');
-      addP.onclick = function () { draft.portions.push(['1 serving', 100]); Sheet.refresh(); };
+      addP.onclick = function () {
+        draft.portions.push(byCount ? ['1 pack', 2] : ['1 serving', 100]);
+        Sheet.refresh();
+      };
       body.appendChild(addP);
 
       var saveBtn = el('button', 'btn primary', isNew ? 'Create food' : 'Save food');
@@ -986,7 +1041,7 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         draft.portions = draft.portions.filter(function (p) { return p[0].trim() && p[1] > 0; });
         // If the numbers were entered per serving, make that serving a one-tap
         // portion so you never have to remember its weight again.
-        if (mode === 'perServing' && servingGrams > 0 &&
+        if (perServing && servingGrams > 0 &&
             !draft.portions.some(function (p) { return p[1] === servingGrams; })) {
           draft.portions.unshift(['1 serving', servingGrams]);
         }

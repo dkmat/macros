@@ -31,9 +31,12 @@ sheet tracks the visible viewport, so Cancel stays reachable with the keyboard
 open.
 
 **Foods** — every food in the app, searchable. Add your own, or tap any
-existing food to correct its numbers. You can enter nutrition either per 100 g
-or per serving; if you use per-serving, that serving is saved as a one-tap
-portion automatically. Editing a built-in food shadows it with your version.
+existing food to correct its numbers. A food is measured by **quantity** (the
+default: enter nutrition for one serving - 1 bar, 1 piece - and log 1, 2 or
+0.5 servings), or by grams / millilitres (enter per 100 g, or per serving of a
+given weight, which is then saved as a one-tap portion). Switching an existing
+food to quantity turns its first portion into the serving, so its numbers carry
+over. Editing a built-in food shadows it with your version.
 
 **History** — the last 60 logged days with 7-day averages for calories and
 protein. Tap a day to jump to it.
