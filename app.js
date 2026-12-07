@@ -186,8 +186,14 @@ function baseUnit(food) { return food.basis === 'unit' ? 'serving' : food.basis 
 function isBaseUnit(unit) { return unit === 'g' || unit === 'ml' || unit === 'serving'; }
 function perLabel(food) { return food.basis === 'unit' ? 'serving' : '100 ' + baseUnit(food); }
 
+/* Imperial units, in grams (weight) or ml (volume). */
+var IMPERIAL = { 'oz': 28.3495, 'fl oz': 29.5735 };
+function imperialFor(food) { return food.basis === 'g' ? 'oz' : food.basis === 'ml' ? 'fl oz' : null; }
+
+function isMeasure(unit) { return unit === 'g' || unit === 'ml' || IMPERIAL[unit] !== undefined; }
+
 function amountText(amount, unit) {
-  if (unit === 'g' || unit === 'ml') return r1(amount) + ' ' + unit;
+  if (isMeasure(unit)) return r1(amount) + ' ' + unit;
   if (unit === 'serving') return r1(amount) + (+amount === 1 ? ' serving' : ' servings');
   return r1(amount) + ' × ' + unit;
 }
@@ -201,6 +207,7 @@ function defaultAmount(food) {
 /* Grams, ml or servings represented by an amount + unit for a given food. */
 function toBase(food, amount, unit) {
   if (isBaseUnit(unit)) return amount;
+  if (IMPERIAL[unit]) return amount * IMPERIAL[unit];
   var p = (food.portions || []).filter(function (x) { return x[0] === unit; })[0];
   return p ? amount * p[1] : amount;
 }
@@ -215,6 +222,8 @@ function unitOptions(food) {
   var b = baseUnit(food);
   var name = b === 'serving' ? 'servings' : b === 'ml' ? 'ml' : 'grams';
   var opts = [{ v: b, label: name }];
+  var imp = imperialFor(food);
+  if (imp) opts.push({ v: imp, label: imp });
   (food.portions || []).forEach(function (p) {
     opts.push({ v: p[0], label: p[0] + ' (' + p[1] + ' ' + (b === 'serving' ? 'servings' : b) + ')' });
   });
@@ -780,7 +789,10 @@ function openPortion(food, mealId, existingEntry) {
       function drawQuick() {
         quick.innerHTML = '';
         var u = unitSel.value;
-        var presets = (u === 'g' || u === 'ml') ? [25, 50, 100, 150, 200, 250] : [0.5, 1, 1.5, 2, 3];
+        var presets = u === 'g' || u === 'ml' ? [25, 50, 100, 150, 200, 250]
+                    : u === 'oz' ? [1, 2, 3, 4, 6, 8]
+                    : u === 'fl oz' ? [4, 8, 12, 16, 20]
+                    : [0.5, 1, 1.5, 2, 3];
         presets.forEach(function (v) {
           var q = el('button', 'qa', amountText(v, u));
           q.onclick = function () { amtIn.value = String(v); update(); };
@@ -804,7 +816,7 @@ function openPortion(food, mealId, existingEntry) {
       unitSel.onchange = function () {
         // Switching between grams and a portion needs a sane default amount.
         var u = unitSel.value;
-        amtIn.value = (u === 'g' || u === 'ml') ? '100' : '1';
+        amtIn.value = u === 'g' || u === 'ml' ? '100' : u === 'oz' ? '4' : u === 'fl oz' ? '8' : '1';
         drawQuick();
         update();
       };
@@ -892,7 +904,7 @@ function openEntryEditor(entry) {
     // The food was deleted from the catalogue - rebuild a stand-in from the
     // entry itself so the numbers logged that day stay editable.
     var base = toBase({ portions: [] }, entry.amount, entry.unit) || 1;
-    var basis = entry.unit === 'serving' ? 'unit' : entry.unit === 'ml' ? 'ml' : 'g';
+    var basis = entry.unit === 'serving' ? 'unit' : entry.unit === 'ml' || entry.unit === 'fl oz' ? 'ml' : 'g';
     var per = basis === 'unit' ? 1 : 100;
     food = {
       id: entry.foodId, name: entry.name, cat: 'Other', basis: basis,
@@ -920,7 +932,9 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
     seed: false
   };
   var mode = 'per100';           // or 'perServing'
-  var servingGrams = 100;
+  var servingAmt = 100;
+  var servingUnit = null;        // base unit, or its imperial equivalent
+  function servingBase() { return servingAmt * (IMPERIAL[servingUnit] || 1); }
 
   Sheet.push({
     title: isNew ? 'New food' : 'Edit food',
@@ -964,24 +978,33 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
           mode, function (v) { mode = v; Sheet.refresh(); }));
       }
       var perServing = !byCount && mode === 'perServing';
+      var imp = imperialFor(draft);
+      if (servingUnit !== unitName && servingUnit !== imp) servingUnit = unitName;
 
       // Nutrition is stored per 100 g/ml (or per serving for counted foods);
       // `scale` converts what the user typed into that canonical form. The
       // typed numbers are the source of truth, so a serving-size change
       // re-derives draft from them in place.
-      var scale = perServing ? servingGrams / 100 : 1;
+      var scale = perServing ? servingBase() / 100 : 1;
       var macroInputs = [];
       function readMacros() {
         macroInputs.forEach(function (m) { draft[m.key] = (parseFloat(m.input.value) || 0) / scale; });
       }
 
       if (perServing) {
-        body.appendChild(numField('Serving size (' + unitName + ')', servingGrams, function (v) {
+        body.appendChild(numField('Serving size', servingAmt, function (v) {
           if (!(v > 0)) return;
-          servingGrams = v;
-          scale = v / 100;
+          servingAmt = v;
+          scale = servingBase() / 100;
           readMacros();
         }));
+        body.appendChild(selectField('Serving size in',
+          [{ v: unitName, label: unitName }, { v: imp, label: imp }],
+          servingUnit, function (v) {
+            servingUnit = v;
+            scale = servingBase() / 100;
+            readMacros();
+          }));
       }
 
       var suffix = byCount || perServing ? ' per serving' : ' per 100 ' + unitName;
@@ -1041,9 +1064,10 @@ function openFoodEditor(food, prefillName, mealAfterSave) {
         draft.portions = draft.portions.filter(function (p) { return p[0].trim() && p[1] > 0; });
         // If the numbers were entered per serving, make that serving a one-tap
         // portion so you never have to remember its weight again.
-        if (perServing && servingGrams > 0 &&
-            !draft.portions.some(function (p) { return p[1] === servingGrams; })) {
-          draft.portions.unshift(['1 serving', servingGrams]);
+        var sb = Math.round(servingBase() * 10) / 10;
+        if (perServing && sb > 0 &&
+            !draft.portions.some(function (p) { return p[1] === sb; })) {
+          draft.portions.unshift(['1 serving', sb]);
         }
         draft.seed = false;
 
