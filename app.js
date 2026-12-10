@@ -366,9 +366,10 @@ function repeatMeal(mealId) {
 function renderHistory() {
   var byDate = {};
   state.entries.forEach(function (e) {
-    if (!byDate[e.date]) byDate[e.date] = { kcal: 0, p: 0, c: 0, f: 0 };
+    if (!byDate[e.date]) byDate[e.date] = { kcal: 0, p: 0, c: 0, f: 0, sn: 0, snK: 0 };
     var d = byDate[e.date];
     d.kcal += e.kcal; d.p += e.p; d.c += e.c; d.f += e.f;
+    if (e.meal === 'snacks') { d.sn += 1; d.snK += e.kcal; }
   });
 
   var dates = Object.keys(byDate).sort().reverse();
@@ -391,11 +392,29 @@ function renderHistory() {
     listEl.appendChild(el('div', 'nores', 'No days logged yet.'));
     return;
   }
+
+  var thisWk = snackSum(byDate, weekStart, today);
+  var prevWk = snackSum(byDate, addDays(today, -13), addDays(today, -7));
+  var diff = thisWk.n - prevWk.n;
+  listEl.appendChild(el('div', 'cat-head', 'Snacks · last 7 days'));
+  var sRow = el('div', 'statrow');
+  var streak = cleanStreak(byDate, today);
+  sRow.appendChild(statCard(String(streak), streak === 1 ? 'clean day streak' : 'clean-day streak', streak > 0 ? 'good' : ''));
+  sRow.appendChild(statCard(String(thisWk.n), (thisWk.n === 1 ? 'snack · ' : 'snacks · ') + r0(thisWk.kcal) + ' kcal'));
+  sRow.appendChild(statCard((diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff),
+    'vs week before (' + prevWk.n + ')', diff < 0 ? 'good' : diff > 0 ? 'bad' : ''));
+  listEl.appendChild(sRow);
+  listEl.appendChild(el('div', 'cat-head', 'Days'));
+
   dates.slice(0, 60).forEach(function (d) {
     var t = byDate[d];
     var row = el('button', 'dayrow');
     var main = el('div', 'dayrow-main');
-    main.appendChild(el('div', 'dayrow-date', niceDate(d)));
+    var dl = el('div', 'dayrow-date', niceDate(d));
+    dl.appendChild(t.sn
+      ? el('span', 'daytag snack', t.sn + (t.sn === 1 ? ' snack' : ' snacks') + ' · ' + r0(t.snK) + ' kcal')
+      : el('span', 'daytag clean', 'clean'));
+    main.appendChild(dl);
 
     var bar = el('div', 'dayrow-bar');
     var ik = el('i');
@@ -423,10 +442,27 @@ function renderHistory() {
   });
 }
 
-function statCard(big, small) {
-  var s = el('div', 'stat');
+function statCard(big, small, tone) {
+  var s = el('div', 'stat' + (tone ? ' ' + tone : ''));
   s.appendChild(el('b', null, big));
   s.appendChild(el('span', null, small));
+  return s;
+}
+
+/* Consecutive logged days with nothing under Snacks, counting back from
+   today. An unlogged today doesn't break the streak (the day isn't over);
+   any earlier unlogged day does, since it can't be called clean. */
+function cleanStreak(byDate, today) {
+  var n = 0, d = byDate[today] ? today : addDays(today, -1);
+  while (byDate[d] && !byDate[d].sn) { n++; d = addDays(d, -1); }
+  return n;
+}
+
+function snackSum(byDate, from, to) {
+  var s = { n: 0, kcal: 0 };
+  Object.keys(byDate).forEach(function (d) {
+    if (d >= from && d <= to) { s.n += byDate[d].sn; s.kcal += byDate[d].snK; }
+  });
   return s;
 }
 
